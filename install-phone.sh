@@ -152,16 +152,45 @@ recover_clean_boot() {
   ok "Clean boot restored. The phone is rebooting (unrooted LineageOS)."
 }
 
+# Report an optional file: present -> ok, missing -> warn (never fatal).
+optfile() { [[ -n "$1" && -s "$1" ]] && ok "$(basename "$1")  ($2)" || warn "optional file missing ($2) – run ./download.sh if you want that step"; }
+
 # ======================================================================
 step1() { title 1 "Checks before we start"
   buttons_help; echo
   local miss=0
   for t in adb heimdall; do command -v "$t" >/dev/null || { err "$t not installed (sudo apt install adb heimdall-flash)"; miss=1; }; done
+
+  info "Required files:"
   for f in "$ROM" "$RECOVERY" "$VBMETA" "$BOOT" "$MAGISK_APK" "$NH"; do
-    [[ -n "$f" && -s "$f" ]] && ok "$(basename "$f")" || { err "Missing: ${f:-file} – run ./download.sh"; miss=1; }
+    [[ -n "$f" && -s "$f" ]] && ok "$(basename "$f")" || { err "Missing: ${f:-<file>} – run ./download.sh"; miss=1; }
   done
-  [[ -n "$GAPPS" ]] && ok "$(basename "$GAPPS") (optional)"
-  ((miss)) && exit 1
+
+  info "Optional files (only needed for the step shown):"
+  optfile "$GAPPS"     "step 4 – Google apps"
+  optfile "$OVERLAYFS" "step 8 – /system writable"
+  optfile "$NEXMON"    "step 8 – Wi-Fi monitor/injection"
+  optfile "$LIBNEX"    "step 8 – nexmon LD_PRELOAD lib"
+  optfile "$SPLASH"    "step 9 – custom splash"
+
+  ((miss)) && { err "Required tools/files missing (see above). Fix them, then re-run."; exit 1; }
+
+  # Integrity: re-verify SHA256 of every file present against what download.sh recorded.
+  if [[ -n "${SKIP_SHA:-}" ]]; then
+    warn "SHA256 verification skipped (SKIP_SHA is set)."
+  elif [[ -s "$F/SHA256SUMS.local" ]]; then
+    info "Verifying SHA256 of downloaded files (set SKIP_SHA=1 to skip)..."
+    local sout
+    sout=$( cd "$F" && while read -r h p; do [[ -s "$p" ]] && printf '%s  %s\n' "$h" "$p"; done < SHA256SUMS.local | sha256sum -c - 2>&1 )
+    if printf '%s\n' "$sout" | grep -q ': FAILED'; then
+      err "Checksum mismatch – a file is corrupt or incomplete. Re-run ./download.sh:"
+      printf '%s\n' "$sout" | grep ': FAILED' | sed 's/^/     /'
+      exit 1
+    fi
+    ok "All downloaded files present match their SHA256 checksums."
+  else
+    warn "files/SHA256SUMS.local not found – skipping integrity check (re-run ./download.sh to create it)."
+  fi
   echo
   warn "${B}EVERYTHING ON THE PHONE WILL BE ERASED.${N}${Y} Back up photos, contacts, 2FA apps, WhatsApp, etc. NOW."
   warn "Unlocking trips Knox permanently (Samsung Pay / Secure Folder / Samsung Pass stop working for good)."
@@ -297,12 +326,20 @@ step7() { title 7 "Install Kali NetHunter (Magisk module)"
 step8() { title 8 "Optional: Magisk Overlayfs + Nexmon (internal Wi-Fi monitor/injection)"
   wait_adb device
   if yesno "Install Magisk Overlayfs (makes /system writable)?"; then
+    if [[ ! -s "$OVERLAYFS" ]]; then
+      err "Missing $(basename "$OVERLAYFS") – run ./download.sh. Skipping overlayfs."
+    else
     adb push "$OVERLAYFS" /sdcard/ >/dev/null
     phone "Magisk → Modules → Install from storage → ${B}magisk-overlayfs-release.zip${N} → Done (don't reboot yet)."
     enter "Magisk shows Done"
     adb reboot; watch_boot || { recover_clean_boot; exit 1; }; wait_adb device
+    fi
   fi
   if yesno "Install Nexmon (monitor mode + injection on the built-in Wi-Fi)?"; then
+    if [[ ! -s "$NEXMON" || ! -s "$LIBNEX" ]]; then
+      err "Missing nexmon file(s) – run ./download.sh. Skipping nexmon."
+      return 0
+    fi
     adb push "$NEXMON" /sdcard/ >/dev/null
     adb push "$LIBNEX" /sdcard/ >/dev/null
     phone "Magisk → Modules → Install from storage → ${B}nexmon-s10.zip${N} → Done (don't reboot yet)."
@@ -350,6 +387,7 @@ EOF
 
 step9() { title 9 "Optional: remove the 'bootloader unlocked' warning screen"
   yesno "Flash the custom splash screen?" || return 0
+  [[ -s "$SPLASH" ]] || { err "Missing $(basename "$SPLASH") – run ./download.sh. Skipping."; return 0; }
   reboot_to_recovery
   sideload "$SPLASH"
   say "  It reboots by itself when done."

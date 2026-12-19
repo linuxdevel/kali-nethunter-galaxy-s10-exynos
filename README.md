@@ -27,6 +27,11 @@ git clone <this-repo> s10 && cd s10
 # ./install-phone.sh recover     # reflash a clean boot.img if a flash goes wrong (keeps data)
 ```
 
+Step 1 of `install-phone.sh` is a preflight check: it confirms `adb`/`heimdall` are installed, that the
+required and optional files are present, and **re-verifies every downloaded file's SHA256** against the
+`SHA256SUMS.local` that `download.sh` wrote (set `SKIP_SHA=1` to skip the hashing). It aborts before
+touching the phone if anything is missing or corrupt.
+
 **Requirements:** `adb` (Android platform-tools) and `heimdall` ≥ 2.1 on `PATH`; Samsung udev rules so
 the device shows up in Download mode (on most distros `heimdall` installs them). No root/sudo needed if
 udev rules are present. Tested with adb 1.0.41 and heimdall v2.1.0.
