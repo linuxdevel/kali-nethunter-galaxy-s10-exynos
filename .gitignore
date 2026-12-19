@@ -1,0 +1,22 @@
+# Downloaded firmware/images/APKs/zips — multi-GB and other projects' copyrighted
+# binaries (LineageOS, MindTheGapps, Magisk, Kali NetHunter). Never commit/redistribute;
+# download.sh fetches and verifies them from the official sources.
+/files/
+
+# Transient local state
+/download.log
+/.progress
+
+# Local editor / tool settings
+/.claude/settings.local.json
+
+# Stray artifacts
+*.img
+*.zip
+*.apk
+*.so
+*.tar
+*.tar.*
+*.swp
+*~
+.DS_Store

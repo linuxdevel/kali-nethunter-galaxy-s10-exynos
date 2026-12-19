@@ -1,0 +1,15 @@
+Hijacker -> Settings  (copy these from here; type ONLY straight quotes " and backticks `, never curly “ ” quotes)
+
+Prefix:
+LD_PRELOAD=/data/user/0/com.hijacker/files/lib/libnexmon.so
+
+Enable Monitor Mode:
+if [ `dumpsys wifi | grep "Wi-Fi is" | cut -d" " -f3` = "enabled" ]; then svc wifi disable; sleep 2; ifconfig wlan0 up; fi; nexutil -s0x613 -i -v2
+
+Disable Monitor Mode:
+nexutil -m0; svc wifi enable
+
+Start Monitor Mode on Airodump Start:  ON
+Band:                                 Both
+
+Leave Hijacker with Back -> Exit, so it turns monitor mode off and gives Wi-Fi back.
